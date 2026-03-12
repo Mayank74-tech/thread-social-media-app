@@ -1,134 +1,195 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import '../app_data.dart';
-import '../api/api_service.dart';
-import '../models/comment_model.dart';
-import '../models/post_model.dart';
-import '../models/user_model.dart';
+import '../controller/post_details_controller.dart';
 
-// Controller
-class PostDetailsController extends GetxController {
-  final ApiService _apiService = ApiService();
-  final AppData _appData = AppData.instance;
-
-  final int postId = int.parse(Get.parameters['postId']!);
-
-  var isLoading = true.obs;
-  PostModel? post;
-  UserModel? user;
-  var comments = <CommentModel>[].obs;
-
-  @override
-  void onInit() {
-    super.onInit();
-    fetchDetails();
-  }
-
-  Future<void> fetchDetails() async {
-    isLoading.value = true;
-    try {
-      // Get post and user from singleton
-      post = _appData.getPostById(postId);
-      if (post != null) {
-        user = _appData.getUserById(post!.userId);
-      }
-
-      // Fetch comments if not already cached
-      if (_appData.getCommentsForPost(postId).isEmpty) {
-        final fetchedComments = await _apiService.getComments(postId);
-        _appData.setCommentsForPost(postId, fetchedComments);
-      }
-      comments.assignAll(_appData.getCommentsForPost(postId));
-    } catch (e) {
-      Get.snackbar('Error', e.toString());
-    } finally {
-      isLoading.value = false;
-    }
-  }
-}
-
-// UI
 class PostDetailsScreen extends GetView<PostDetailsController> {
   const PostDetailsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF5F6FA),
+
       appBar: AppBar(
-        title: const Text('Post Details'),
-        backgroundColor: const Color(0xFF2196F3),
-        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Text(
+          "Post",
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
       ),
+
       body: Obx(() {
         if (controller.isLoading.value) {
           return const Center(child: CircularProgressIndicator());
         }
+
         if (controller.post == null) {
-          return const Center(child: Text('Post not found.'));
+          return const Center(child: Text("Post not found"));
         }
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                controller.post!.title,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 16),
-              GestureDetector(
-                onTap: () => Get.toNamed('/user/${controller.post!.userId}'),
-                child: Text(
-                  'by ${controller.user?.name ?? 'Unknown User'}',
-                  style: TextStyle(
-                    fontStyle: FontStyle.italic,
-                    color: const Color(0xFF2196F3),
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                controller.post!.body,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const Divider(height: 40),
-              Text('Comments', style: Theme.of(context).textTheme.titleLarge),
-              _buildCommentsSection(),
-            ],
-          ),
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _postCard(),
+            const SizedBox(height: 20),
+            _commentsHeader(),
+            const SizedBox(height: 10),
+            _commentsList(),
+          ],
         );
       }),
     );
   }
 
-  Widget _buildCommentsSection() {
+  Widget _postCard() {
+    final post = controller.post!;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            blurRadius: 10,
+            color: Colors.black.withOpacity(0.05),
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+
+          /// Author Row
+          Row(
+            children: [
+              const CircleAvatar(
+                radius: 22,
+                backgroundImage: AssetImage("assets/profile.png"),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  controller.user?.name ?? "Unknown User",
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2196F3),
+                  ),
+                ),
+              ),
+              const Icon(Icons.more_vert, size: 20),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          /// Post Title
+          Text(
+            post.title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          /// Post Body
+          Text(
+            post.body,
+            style: const TextStyle(
+              height: 1.5,
+              fontSize: 15,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _commentsHeader() {
+    return Obx(() => Row(
+      children: [
+        const Text(
+          "Comments",
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          "(${controller.comments.length})",
+          style: const TextStyle(color: Colors.grey),
+        ),
+      ],
+    ));
+  }
+
+  Widget _commentsList() {
     return Obx(() {
-      if (controller.comments.isEmpty) {
+      final comments = controller.comments;
+
+      if (comments.isEmpty) {
         return const Padding(
-          padding: EdgeInsets.only(top: 20.0),
-          child: Center(child: Text('No comments yet.')),
+          padding: EdgeInsets.only(top: 30),
+          child: Center(child: Text("No comments yet")),
         );
       }
-      return ListView.builder(
+
+      return ListView.separated(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        itemCount: controller.comments.length,
+        itemCount: comments.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final comment = controller.comments[index];
-          return Card(
-            margin: const EdgeInsets.symmetric(vertical: 8),
-            child: ListTile(
-              title: Text(
-                comment.name,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(comment.body),
-              leading: CircleAvatar(
-                backgroundColor: const Color(0xFF2196F3),
-                foregroundColor: Colors.white,
-                child: Text(comment.email[0].toUpperCase()),
-              ),
+          final comment = comments[index];
+
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: [
+                BoxShadow(
+                  blurRadius: 6,
+                  color: Colors.black.withOpacity(0.04),
+                )
+              ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  backgroundColor: const Color(0xFF2196F3),
+                  foregroundColor: Colors.white,
+                  child: Text(comment.email[0].toUpperCase()),
+                ),
+
+                const SizedBox(width: 12),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        comment.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        comment.body,
+                        style: const TextStyle(height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           );
         },
